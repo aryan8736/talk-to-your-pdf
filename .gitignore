@@ -1,0 +1,84 @@
+# Virtual Environment
+.venv/
+venv/
+ENV/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# IDE / Editor specific
+.vscode/
+.idea/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Compiled files
+*.so
+*.o
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Temp files
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+*.zip
+
+# Database files
+chroma_db/
+chroma/
+vector_store/
+vector-store/
+vectorstore/
+*.sqlite3
+
+# Media files
+uploaded_files/
+audio_files/
+
+# Model weights and large artifacts
+*.pt
+*.pth
+*.onnx
+*.bin
+*.safetensors
+*.ckpt
+*.h5
+*.pkl
+*.joblib
+
+# Large local data files
+data/
+datasets/
+*.csv
+*.tsv
+*.jsonl
+*.parquet
+*.feather

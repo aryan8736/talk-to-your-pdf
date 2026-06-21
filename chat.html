@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice AI Assistant</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom scrollbar for a cleaner look */
+        #chat-messages::-webkit-scrollbar {
+            width: 8px;
+        }
+        #chat-messages::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        #chat-messages::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 4px;
+        }
+        #chat-messages::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+        .message-ai, .message-user, .message-system {
+            opacity: 0;
+            transform: translateY(20px);
+            animation: fadeIn 0.5s forwards;
+        }
+        @keyframes fadeIn {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans">
+
+    <div id="chat-container" class="flex flex-col h-screen max-w-3xl mx-auto bg-white shadow-lg">
+
+        <!-- Header -->
+        <header class="bg-blue-600 text-white p-4 text-center shadow-md">
+            <h1 class="text-xl font-semibold">Voice AI Assistant</h1>
+            <p id="status-indicator" class="text-sm text-blue-200">Status: Idle</p>
+        </header>
+
+        <!-- Chat Messages Area -->
+        <main id="chat-messages" class="flex-1 p-6 overflow-y-auto">
+            <!-- Initial AI Message -->
+            <div class="message-ai mb-4 flex">
+                <div class="flex-shrink-0 mr-3">
+                    <div class="bg-blue-500 text-white rounded-full w-8 h-8 flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd" /></svg>
+                    </div>
+                </div>
+                <div class="bg-gray-200 rounded-lg p-3 max-w-xs md:max-w-md">
+                    <p class="text-sm text-gray-800">Hello! Please upload a document using the paperclip icon, then ask me a question with your voice using the microphone icon.</p>
+                </div>
+            </div>
+        </main>
+
+        <!-- Input Area -->
+        <footer class="bg-gray-100 p-4 border-t">
+            <div class="flex items-center">
+                <!-- Document Upload Button -->
+                <label for="document-upload" class="cursor-pointer mr-3" title="Upload Document">
+                    <input type="file" id="document-upload" class="hidden" accept=".txt,.pdf">
+                    <svg class="w-6 h-6 text-gray-600 hover:text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"></path></svg>
+                </label>
+
+                <!-- Clear Memory Button -->
+                <button id="clear-memory-button" class="cursor-pointer mr-4" title="Clear Memory (deletes all uploaded documents)">
+                    <svg class="w-6 h-6 text-gray-600 hover:text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                </button>
+                
+                <!-- Voice Recording Button -->
+                <button id="record-button" class="p-2 rounded-full text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <svg id="mic-icon" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path></svg>
+                </button>
+
+                <div id="recording-status" class="ml-4 text-sm text-gray-600"></div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        const API_BASE_URL = 'http://127.0.0.1:8001';
+
+        // DOM Elements
+        const statusIndicator = document.getElementById('status-indicator');
+        const chatMessages = document.getElementById('chat-messages');
+        const documentUploadInput = document.getElementById('document-upload');
+        const recordButton = document.getElementById('record-button');
+        const recordingStatusDiv = document.getElementById('recording-status');
+        const clearMemoryButton = document.getElementById('clear-memory-button');
+
+        // Recording state
+        let mediaRecorder;
+        let audioChunks = [];
+        let isRecording = false;
+
+        function setStatus(message, isError = false) {
+            statusIndicator.textContent = `Status: ${message}`;
+            statusIndicator.style.color = isError ? '#f87171' : '#93c5fd';
+        }
+
+        function addMessage(sender, type, content) {
+            const messageWrapper = document.createElement('div');
+            messageWrapper.className = `message-${sender} mb-4 flex ${sender === 'user' ? 'justify-end' : ''}`;
+
+            let messageContent;
+            if (sender === 'system') {
+                messageContent = `<div class="w-full text-center text-xs text-gray-500 italic">${content}</div>`;
+            } else {
+                const bubbleColor = sender === 'ai' ? 'bg-gray-200 text-gray-800' : 'bg-blue-500 text-white';
+                const iconHtml = sender === 'ai' ? `
+                    <div class="flex-shrink-0 mr-3">
+                        <div class="bg-blue-500 text-white rounded-full w-8 h-8 flex items-center justify-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd" /></svg>
+                        </div>
+                    </div>` : '';
+                
+                let innerContent;
+                if (type === 'text') {
+                    innerContent = `<p class="text-sm">${content}</p>`;
+                } else if (type === 'audio') {
+                    innerContent = `<audio controls autoplay src="${content}" class="w-full"></audio>`;
+                }
+
+                messageContent = `
+                    ${iconHtml}
+                    <div class="${bubbleColor} rounded-lg p-3 max-w-xs md:max-w-md">
+                        ${innerContent}
+                    </div>
+                `;
+            }
+            messageWrapper.innerHTML = messageContent;
+            chatMessages.appendChild(messageWrapper);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        // --- Event Listeners ---
+
+        documentUploadInput.addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const formData = new FormData();
+            formData.append('document_file', file);
+
+            setStatus(`Uploading ${file.name}...`);
+            try {
+                const response = await fetch(`${API_BASE_URL}/upload-document/`, { method: 'POST', body: formData });
+                const result = await response.json();
+
+                if (response.ok) {
+                    addMessage('system', 'text', `Successfully processed "${result.filename}" (${result.total_chunks_stored} chunks stored).`);
+                    setStatus('Ready for questions.');
+                } else {
+                    throw new Error(result.detail || 'Unknown upload error');
+                }
+            } catch (error) {
+                setStatus(`Upload failed: ${error.message}`, true);
+                addMessage('system', 'text', `Error uploading document: ${error.message}`);
+            }
+        });
+
+        clearMemoryButton.addEventListener('click', async () => {
+            if (!confirm("Are you sure you want to clear the AI's memory? This will delete all uploaded documents.")) {
+                return;
+            }
+            setStatus('Clearing memory...');
+            try {
+                const response = await fetch(`${API_BASE_URL}/clear-memory/`, { method: 'POST' });
+                const result = await response.json();
+                if (response.ok) {
+                    addMessage('system', 'text', 'Memory cleared successfully. Please upload a new document.');
+                    setStatus('Idle');
+                } else {
+                    throw new Error(result.detail || 'Failed to clear memory.');
+                }
+            } catch (error) {
+                setStatus(`Error: ${error.message}`, true);
+                addMessage('system', 'text', `Could not clear memory: ${error.message}`);
+            }
+        });
+
+        recordButton.addEventListener('click', () => {
+            if (isRecording) {
+                stopRecording();
+            } else {
+                startRecording();
+            }
+        });
+
+        async function startRecording() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                setStatus('Recording not supported on this browser.', true);
+                return;
+            }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+                audioChunks = [];
+                isRecording = true;
+
+                mediaRecorder.ondataavailable = event => audioChunks.push(event.data);
+                mediaRecorder.onstop = () => {
+                    const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                    processVoiceQuery(audioBlob);
+                    stream.getTracks().forEach(track => track.stop());
+                };
+
+                mediaRecorder.start();
+                setStatus('Recording...');
+                recordingStatusDiv.textContent = 'Recording...';
+                recordButton.classList.replace('bg-blue-600', 'bg-red-600');
+                recordButton.classList.replace('hover:bg-blue-700', 'hover:bg-red-700');
+
+            } catch (error) {
+                setStatus(`Mic error: ${error.message}`, true);
+            }
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+                isRecording = false;
+                setStatus('Processing...');
+                recordingStatusDiv.textContent = '';
+                recordButton.classList.replace('bg-red-600', 'bg-blue-600');
+                recordButton.classList.replace('hover:bg-red-700', 'hover:bg-blue-700');
+            }
+        }
+
+        async function processVoiceQuery(audioBlob) {
+            try {
+                setStatus('Transcribing...');
+                const sttFormData = new FormData();
+                sttFormData.append('audio_file', audioBlob, 'voice_query.webm');
+                const sttResponse = await fetch(`${API_BASE_URL}/speech-to-text/`, { method: 'POST', body: sttFormData });
+                if (!sttResponse.ok) throw new Error('Speech-to-text failed.');
+                const sttResult = await sttResponse.json();
+                const transcribedText = sttResult.transcription;
+                addMessage('user', 'text', transcribedText);
+
+                setStatus('Thinking...');
+                const queryPayload = { query: transcribedText };
+                const queryResponse = await fetch(`${API_BASE_URL}/query-text/`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(queryPayload)
+                });
+                if (!queryResponse.ok) throw new Error('Querying the RAG chain failed.');
+                const queryResult = await queryResponse.json();
+                const aiTextAnswer = queryResult.answer;
+                addMessage('ai', 'text', aiTextAnswer);
+
+                setStatus('Synthesizing audio...');
+                const ttsPayload = { text: aiTextAnswer };
+                const ttsResponse = await fetch(`${API_BASE_URL}/text-to-speech/`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(ttsPayload)
+                });
+                if (!ttsResponse.ok) throw new Error('Text-to-speech failed.');
+                
+                const audioResponseBlob = await ttsResponse.blob();
+                const audioUrl = URL.createObjectURL(audioResponseBlob);
+                addMessage('ai', 'audio', audioUrl);
+
+                setStatus('Ready for questions.');
+
+            } catch (error) {
+                setStatus(`Error: ${error.message}`, true);
+                addMessage('system', 'text', `An error occurred: ${error.message}`);
+            }
+        }
+    </script>
+</body>
+</html>

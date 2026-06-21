@@ -98,8 +98,8 @@ else:
     print("Skipping RetrievalQA chain initialization.")
 
 app = FastAPI(
-    title="Voice AI RAG System",
-    description="A system to query documents using voice, powered by AI.",
+    title="Talk To Your PDF",
+    description="A voice-driven assistant for asking questions about uploaded PDF and text documents.",
     version="0.1.0"
 )
 
@@ -121,7 +121,7 @@ def split_documents_into_chunks(documents: List) -> List:
     return text_splitter.split_documents(documents)
 
 @app.get("/")
-async def root(): return {"message": "Welcome to the Voice AI RAG System! Visit /docs for API details."}
+async def root(): return {"message": "Welcome to Talk To Your PDF! Visit /docs for API details."}
 
 @app.post("/speech-to-text/")
 async def speech_to_text_endpoint(audio_file: UploadFile = File(...)):
@@ -241,5 +241,4 @@ if __name__ == "__main__":
         reload=True,
         log_level="info"
     )
-
 
